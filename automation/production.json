@@ -1,0 +1,14 @@
+{
+  "name": "cloud-mail",
+  "domain": "mysu7.us.ci",
+  "pnpm": "11.29.0",
+  "d1": {
+    "binding": "db",
+    "database_name": "email",
+    "database_id": "b63d6bd9-d232-4d78-bf13-52fe3249615a"
+  },
+  "kv": {
+    "binding": "kv",
+    "id": "5a66bd24530548f68dcaf2d2d8279508"
+  }
+}

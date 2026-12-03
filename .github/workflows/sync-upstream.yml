@@ -1,0 +1,91 @@
+name: Sync cloud-mail upstream
+
+on:
+  schedule:
+    - cron: "17 22 * * *" # 06:17 Asia/Shanghai on the following day
+  workflow_dispatch:
+    inputs:
+      verify_chain:
+        description: "Create one validation commit to test automatic push and production deployment even if upstream is current"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-mail-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Merge, test and push upstream update
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      WRANGLER_SEND_METRICS: "false"
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+      commit: ${{ steps.merge.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: "24"
+
+      - name: Set up pnpm
+        run: npm install --global pnpm@11.29.0
+
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/maillab/cloud-mail.git
+          git fetch --no-tags upstream main:refs/remotes/upstream/main
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+      - name: Prepare merge and retain this fork's deployment automation
+        id: merge
+        env:
+          VERIFY_CHAIN: ${{ inputs.verify_chain || false }}
+        run: |
+          if [ "$VERIFY_CHAIN" = "true" ]; then
+            python3 automation/sync.py --verify-chain
+          else
+            python3 automation/sync.py
+          fi
+
+      - name: Test automation
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          python3 -m unittest discover -s automation/tests -p 'test_*.py'
+          node --test automation/tests/*.test.mjs
+
+      - name: Prepare production build
+        if: steps.merge.outputs.changed == 'true'
+        run: |
+          python3 automation/prepare.py
+          pnpm --dir mail-worker install --frozen-lockfile
+
+      - name: Build before updating main
+        if: steps.merge.outputs.changed == 'true'
+        working-directory: mail-worker
+        run: pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
+
+      - name: Push main without rewriting history
+        if: steps.merge.outputs.changed == 'true'
+        run: git push origin HEAD:main
+
+  verify-production:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/deploy-cloudflare.yml
+    with:
+      expected_commit: ${{ needs.sync.outputs.commit }}

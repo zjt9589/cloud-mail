@@ -1,32 +1,87 @@
-# This fork's production deployment
+# This fork's automatic production updates
 
-Production Worker: `cloud-mail` at `https://mysu7.us.ci`.
+Production: `cloud-mail` at `https://mysu7.us.ci`.
 
-Cloudflare Workers Builds is connected to `zjt9589/cloud-mail`, production branch
-`main`, root directory `/mail-worker`, deployment command `npx wrangler deploy`.
-Pushing `main` starts the production build in Cloudflare.
+## Daily upstream updates
 
-Both package manifests pin `pnpm@11.29.0`, matching the CI build. Cloudflare's
-build image reads this field instead of falling back to its pnpm 9 default.
+`Sync cloud-mail upstream` runs at 22:17 UTC (06:17 the following day in
+Asia/Shanghai). GitHub may delay scheduled runs. It also has a manual Run workflow
+button. Its source is `maillab/cloud-mail`, branch `main`.
 
-GitHub Actions builds the frontend and performs a Wrangler deployment dry run.
-It does not publish a second copy of the Worker and needs no Cloudflare or JWT
-secrets. Its success confirms the bundle builds; verify the Cloudflare build and
-active production version separately.
+The workflow merges a new upstream commit into the current `main`, retains this
+fork's `.github/workflows`, `automation`, `DEPLOYMENT.md` and `docs/superpowers`,
+and updates `automation/upstream.json`. It runs the automation tests and a full
+frontend/Worker build before a normal, non-force push. With no upstream changes it
+finishes without a new commit or deployment. The `verify_chain` manual option
+creates one clearly named validation commit only when explicitly selected.
 
-Keep the existing D1 (`db`, database `email`), KV (`kv`), custom domain and
-`keep_vars = true` settings in `mail-worker/wrangler.toml` when syncing upstream.
-The existing runtime variables, including `admin`, `domain` and `jwt_secret`,
-remain in Cloudflare. Do not commit their values or change the JWT secret during
-an ordinary update. The upstream `ws` Durable Object and its migration are
-required for realtime notifications from v3.6.0 onward.
+An application merge conflict, new destructive migration, incompatible binding,
+or failed build stops before pushing. Review the failed run, resolve that update,
+then run the workflow again. The destructive-SQL check is conservative, not a
+general proof that arbitrary upstream code cannot delete data. The configured
+upstream is trusted application code and has the same runtime permissions as the
+mail service.
 
-After a successful code deployment, follow the upstream database update step
-using the existing runtime JWT secret. Check for `success`, then verify the
-database schema, website configuration API and authenticated UI. Do not log the
-initialization URL or the secret. Upstream instructions:
+## Production publishing
+
+Cloudflare Workers Builds stays connected to `zjt9589/cloud-mail`, branch `main`,
+root `/mail-worker`. Build variables are `PNPM_VERSION=11.29.0` and
+`NODE_VERSION=24`; these are non-sensitive tool settings. The deployment command
+is:
+
+```sh
+python3 ../automation/prepare.py && pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json
+```
+
+`prepare.py` reads the current upstream `mail-worker/wrangler.toml`, combines it
+with `automation/production.json`, and writes ignored generated configuration.
+This retains new upstream resources while preserving the original D1 database
+`email` (`db`), KV (`kv`), custom domain, disabled workers.dev/previews, and
+`keep_vars = true`. Runtime `admin`, `domain`, `jwt_secret` stay in Cloudflare;
+their values must not be added to this repository or GitHub variables.
+
+The configuration uses `automation/worker-entry.mjs` to wrap the upstream entry
+without editing it. It preserves HTTP, email, scheduled and realtime handlers.
+The existing `MailHub` class coordinates schema initialization through a dedicated
+internal Durable Object instance. The upstream initializer is called in process
+with the existing runtime JWT value; no credential is placed in a network URL.
+
+Initialization runs once per changed schema fingerprint (or missing settings
+cache). It verifies every declared table/column and required index before storing
+success. Concurrent requests share initialization; failures cannot record a
+successful migration. Schema changes that fail leave the service reporting 503
+and the verification workflow red; there is no automatic database rollback.
+
+## What a green verification means
+
+`Build and verify cloud-mail production` runs on main changes and can be called
+manually. The sync workflow also calls it explicitly because GITHUB_TOKEN pushes
+do not automatically start other Actions workflows. It rebuilds the selected exact
+commit, then waits up to 15 minutes for `/api/health` to report that commit with D1,
+KV and schema ready. It checks the homepage, a JavaScript asset, and
+`/api/setting/websiteConfig` including its application success code.
+
+The public health response exposes only commit/version/schema identifiers and
+readiness. It does not expose secrets, users, email content or account settings.
+These checks do not send mail, log in with an administrator password, or validate
+external OAuth and sending providers. Authentication, real delivery and attachment
+tests remain separate checks.
+
+GitHub checks and Cloudflare deployment are distinct: a red check does not roll
+back a Worker that was already published. Inspect both the Actions run and the
+Cloudflare build/version before intervening. Existing deployment versions remain
+available, but reverting code may require a schema compatibility review.
+
+Local validation:
+
+```sh
+python -m unittest discover -s automation/tests -p 'test_*.py'
+node --test automation/tests/*.test.mjs
+python automation/prepare.py
+pnpm --dir mail-worker exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run
+```
+
+The initial 2026-12-03 sync preserved both fork and upstream histories and uses
+v3.6.1 application code. `automation/upstream.json` tracks the latest automated
+upstream merge. Upstream update instructions:
 https://doc.skymail.ink/deployment/update.html
-
-The 2026-12-03 sync uses upstream main `77f6337a063f17a517ddcfab34696a33a92b5310`
-(v3.6.1 application code plus version display and page metadata). The previous
-fork tree matches upstream `b62deec`; the merge retains both Git histories.

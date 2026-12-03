@@ -1,4 +1,4 @@
-name: Build cloud-mail for Cloudflare
+name: Build and verify cloud-mail production
 
 on:
   push:
@@ -6,43 +6,64 @@ on:
     paths:
       - "mail-worker/**"
       - "mail-vue/**"
-      - ".github/workflows/deploy-cloudflare.yml"
+      - "automation/**"
+      - ".github/workflows/**"
   workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: "Exact production commit; leave blank for the selected branch head"
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      expected_commit:
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloud-mail-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: cloud-mail-production-${{ inputs.expected_commit || github.sha }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: Build and validate Worker
+  build-and-verify:
+    name: Build and verify production
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.expected_commit || github.sha }}
+          persist-credentials: false
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
       - name: Set up pnpm
         run: npm install --global pnpm@11.29.0
 
+      - name: Test update, database and health logic
+        run: |
+          python3 -m unittest discover -s automation/tests -p 'test_*.py'
+          node --test automation/tests/*.test.mjs
+
+      - name: Prepare production configuration
+        run: python3 automation/prepare.py
+
       - name: Install Worker dependencies
         run: pnpm --dir mail-worker install --frozen-lockfile
 
-      # The connected Cloudflare Git integration publishes production on main pushes.
-      # Runtime variables remain on Cloudflare; CI needs no production credentials.
       - name: Build frontend and validate Worker deployment
         working-directory: mail-worker
-        run: pnpm exec wrangler deploy --dry-run --outdir ../worker-dry-run
+        run: pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
 
-      - name: Describe deployment ownership
-        run: echo 'Production is published by the Cloudflare Workers Git integration. This workflow validates the deployment bundle.' >> "$GITHUB_STEP_SUMMARY"
+      # Workers Builds publishes main; check the exact commit actually serving traffic.
+      - name: Verify production commit, database upgrade and service health
+        env:
+          EXPECTED_COMMIT: ${{ inputs.expected_commit || github.sha }}
+        run: node automation/verify-production.mjs "$EXPECTED_COMMIT"
