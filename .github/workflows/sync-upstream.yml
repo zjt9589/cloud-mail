@@ -72,10 +72,12 @@ jobs:
           python3 automation/prepare.py
           pnpm --dir mail-worker install --frozen-lockfile
 
-      - name: Build before updating main
+      - name: Test Webhook forwarding and build before updating main
         if: steps.merge.outputs.changed == 'true'
         working-directory: mail-worker
-        run: pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
+        run: |
+          node --test test/webhook-service.test.mjs
+          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
 
       - name: Push main without rewriting history
         if: steps.merge.outputs.changed == 'true'

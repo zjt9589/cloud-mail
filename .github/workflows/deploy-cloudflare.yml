@@ -58,9 +58,11 @@ jobs:
       - name: Install Worker dependencies
         run: pnpm --dir mail-worker install --frozen-lockfile
 
-      - name: Build frontend and validate Worker deployment
+      - name: Test Webhook forwarding, build frontend and validate Worker deployment
         working-directory: mail-worker
-        run: pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
+        run: |
+          node --test test/webhook-service.test.mjs
+          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
 
       # Workers Builds publishes main; check the exact commit actually serving traffic.
       - name: Verify production commit, database upgrade and service health

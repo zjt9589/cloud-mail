@@ -208,6 +208,7 @@ const zh = {
     webhookSecret: '密钥（可选）',
     webhookRetry: '重试次数',
     webhookFormat: '格式说明',
+    webhookFeishuFormat: '通用 Webhook 使用以上格式。飞书群机器人地址会收到文本消息；仅在机器人开启签名校验时填写签名密钥。',
     forwardingRules: '转发规则',
     forwardAll: '全部转发',
     rules: '规则转发',

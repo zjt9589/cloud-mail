@@ -208,6 +208,7 @@ const en = {
     webhookSecret: 'Secret (Optional)',
     webhookRetry: 'Retries',
     webhookFormat: 'Payload format',
+    webhookFeishuFormat: 'This example applies to generic webhooks. Feishu group bots receive text messages. Enter the signing key only if signature verification is enabled for the bot.',
     forwardingRules: 'Forwarding rules',
     forwardAll: 'All',
     rules: 'Rules',

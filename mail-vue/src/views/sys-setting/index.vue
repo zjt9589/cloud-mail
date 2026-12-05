@@ -679,6 +679,7 @@
             <pre>Content-Type: application/json
 Authorization: &lt;secret&gt;</pre>
             <pre>{{ webhookPayloadExample }}</pre>
+            <p>{{ $t('webhookFeishuFormat') }}</p>
           </div>
         </div>
         <template #footer>
