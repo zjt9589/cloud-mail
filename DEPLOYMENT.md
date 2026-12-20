@@ -10,8 +10,9 @@ button. Its source is `maillab/cloud-mail`, branch `main`.
 
 The workflow merges a new upstream commit into the current `main`, retains this
 fork's `.github/workflows`, `automation`, `DEPLOYMENT.md` and `docs/superpowers`,
-and updates `automation/upstream.json`. It runs the automation tests and a full
-frontend/Worker build before a normal, non-force push. With no upstream changes it
+and updates `automation/upstream.json`. Before pushing, it tests the automation,
+builds the frontend and Worker, and starts the bundle with local D1 and KV to
+check health, anonymous login status and website settings. With no upstream changes it
 finishes without a new commit or deployment. The `verify_chain` manual option
 creates one clearly named validation commit only when explicitly selected.
 
@@ -43,8 +44,9 @@ their values must not be added to this repository or GitHub variables.
 The configuration uses `automation/worker-entry.mjs` to wrap the upstream entry
 without editing it. It preserves HTTP, email, scheduled and realtime handlers.
 The existing `MailHub` class coordinates schema initialization through a dedicated
-internal Durable Object instance. The upstream initializer is called in process
-with the existing runtime JWT value; no credential is placed in a network URL.
+internal Durable Object instance. The coordinator awaits `dbInit.init({ env })`
+and then `settingService.refresh({ env })` to populate KV. The initializer no
+longer returns an HTTP response or refreshes the settings cache itself.
 
 Initialization runs once per changed schema fingerprint (or missing settings
 cache). It verifies every declared table/column and required index before storing
@@ -78,7 +80,10 @@ Local validation:
 python -m unittest discover -s automation/tests -p 'test_*.py'
 node --test automation/tests/*.test.mjs
 python automation/prepare.py
-pnpm --dir mail-worker exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run
+cd mail-worker
+pnpm install --frozen-lockfile
+pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir "$PWD/.wrangler/automation/bundle"
+node ../automation/tests/worker-smoke.mjs
 ```
 
 The initial 2026-12-03 sync preserved both fork and upstream histories and uses

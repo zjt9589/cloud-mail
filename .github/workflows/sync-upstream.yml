@@ -77,7 +77,8 @@ jobs:
         working-directory: mail-worker
         run: |
           node --test test/webhook-service.test.mjs
-          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
+          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir "$PWD/.wrangler/automation/bundle"
+          node ../automation/tests/worker-smoke.mjs
 
       - name: Push main without rewriting history
         if: steps.merge.outputs.changed == 'true'

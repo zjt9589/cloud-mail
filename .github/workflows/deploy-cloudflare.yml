@@ -62,7 +62,8 @@ jobs:
         working-directory: mail-worker
         run: |
           node --test test/webhook-service.test.mjs
-          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir .wrangler/automation/bundle
+          pnpm exec wrangler deploy --config .wrangler/automation/wrangler.json --dry-run --outdir "$PWD/.wrangler/automation/bundle"
+          node ../automation/tests/worker-smoke.mjs
 
       # Workers Builds publishes main; check the exact commit actually serving traffic.
       - name: Verify production commit, database upgrade and service health
