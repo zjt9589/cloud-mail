@@ -23,6 +23,11 @@ general proof that arbitrary upstream code cannot delete data. The configured
 upstream is trusted application code and has the same runtime permissions as the
 mail service.
 
+The v3.7 index cleanup was reviewed separately: `automation/sync.py` accepts
+only the three exact index drops in `mail-worker/src/init/init.js`. The name
+and subject indexes were non-unique. The old user email index is superseded
+by `idx_user_email_unique_nocase`. New index drops still require review.
+
 ## Production publishing
 
 Cloudflare Workers Builds stays connected to `zjt9589/cloud-mail`, branch `main`,

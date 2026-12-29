@@ -10,6 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PROTECTED = [".github/workflows", "automation", "DEPLOYMENT.md", "docs/superpowers"]
 
+# Reviewed v3.7 cleanup: two non-unique search indexes and the predecessor
+# of idx_user_email_unique_nocase. Never exempt DROP INDEX as a category.
+REVIEWED_INDEX_DROPS = {
+    "db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),",
+    "db.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase'),",
+    "c.env.db.prepare('DROP INDEX IF EXISTS idx_user_email_nocase'),",
+}
+
 
 def git(root, *args, check=True):
     result = subprocess.run(["git", *args], cwd=root, text=True, encoding="utf-8", capture_output=True)
@@ -19,9 +27,17 @@ def git(root, *args, check=True):
 
 
 def reject_destructive_migrations(diff):
-    added = "\n".join(line[1:] for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++"))
-    if re.search(r"\b(?:DROP|DELETE|TRUNCATE)\b", added, re.I):
-        raise RuntimeError("New destructive database migration detected; review it manually before updating production")
+    initializer = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            initializer = line == "diff --git a/mail-worker/src/init/init.js b/mail-worker/src/init/init.js"
+        if not line.startswith("+") or line.startswith("+++ "):
+            continue
+        statement = line[1:].strip()
+        if initializer and statement in REVIEWED_INDEX_DROPS:
+            continue
+        if re.search(r"\b(?:DROP|DELETE|TRUNCATE)\b", statement, re.I):
+            raise RuntimeError("New destructive database migration detected; review it manually before updating production")
 
 
 def prepare_merge(root=ROOT, ref="refs/remotes/upstream/main", verify_chain=False):

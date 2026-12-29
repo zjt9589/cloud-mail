@@ -144,6 +144,29 @@ class UpstreamSyncTests(unittest.TestCase):
             self.sync.prepare_merge(self.root, "upstream")
         self.assertEqual(self.head(), before)
 
+    def test_reviewed_index_cleanup_can_sync_with_new_schema(self):
+        self.update({"mail-worker/src/init/init.js": (
+            "\tdb.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),\n"
+            "\tdb.prepare('DROP INDEX IF EXISTS idx_email_subject_nocase'),\n"
+            "\tc.env.db.prepare('DROP INDEX IF EXISTS idx_user_email_nocase'),\n"
+            "\tdb.prepare('CREATE INDEX IF NOT EXISTS idx_cache_expire_time ON cache(expire_time)')\n"
+        )})
+        self.assertTrue(self.sync.prepare_merge(self.root, "upstream")["changed"])
+        self.assertFalse(self.sync.prepare_merge(self.root, "upstream")["changed"])
+
+    def test_index_review_cannot_cover_other_drops_statements_or_files(self):
+        header = "diff --git a/mail-worker/src/init/init.js b/mail-worker/src/init/init.js\n"
+        reviewed = "+db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase'),"
+        for extra in [
+            "+db.prepare('DROP INDEX IF EXISTS idx_user_email_unique_nocase'),",
+            "+db.prepare('DROP INDEX IF EXISTS idx_email_name_nocase; DELETE FROM email'),",
+            reviewed + " db.prepare('DROP TABLE email'),",
+            reviewed + "\n+DROP COLUMN subject",
+            reviewed + "\ndiff --git a/other.sql b/other.sql\n" + reviewed,
+        ]:
+            with self.subTest(extra=extra), self.assertRaisesRegex(RuntimeError, "destructive"):
+                self.sync.reject_destructive_migrations(header + extra)
+
     def test_delete_and_multiline_drop_are_rejected_but_add_is_allowed(self):
         for diff in ["+DELETE FROM email", "+ALTER TABLE email\n+DROP COLUMN subject", "+DROP COLUMN subject", "+DELETE", "+TRUNCATE TABLE email"]:
             with self.subTest(diff=diff), self.assertRaisesRegex(RuntimeError, "destructive"):
