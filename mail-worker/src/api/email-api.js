@@ -4,6 +4,13 @@ import result from '../model/result';
 import userContext from '../security/user-context';
 import attService from '../service/att-service';
 
+app.get('/email/message', async (c) => {
+	const data = await emailService.message(c, c.req.query('emailId'), { userId: userContext.getUserId(c) });
+	c.header('Cache-Control', 'private, max-age=3600');
+	c.header('Vary', 'Authorization', { append: true });
+	return c.json(result.ok(data));
+});
+
 app.get('/email/list', async (c) => {
 	const data = await emailService.list(c, c.req.query(), userContext.getUserId(c));
 	return c.json(result.ok(data));

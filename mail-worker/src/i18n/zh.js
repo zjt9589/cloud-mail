@@ -1,4 +1,5 @@
 const zh = {
+	autoInitNotice: '项目已实现自动初始化，无需手动操作',
 	folderNameRequired: '请输入文件夹名称',
 
 	folderNameTooLong: '文件夹名称不能超过 50 个字符',
@@ -31,6 +32,7 @@ const zh = {
 	senderAccountNotExist: '发件人邮箱不存在',
 	noSendProvider: '发信服务未配置，只能给站内邮箱发件',
 	sendEmailNotCurUser: '发件人邮箱非当前用户所有',
+	mailNotFound: '邮件不存在或已删除',
 	notExistEmailReply: '邮件不存在无法回复',
 	imageAttLimit: '图片不能超过10个',
 	attLimit: '附件不能超过10个',
@@ -70,9 +72,6 @@ const zh = {
 	noDomainPermReg: '你没有权限注册该域名邮箱',
 	noDomainPermRegKey: '你的注册码没有权限注册该域名邮箱',
 	noDomainPermSend: '你没有权限使用该域名邮箱发送邮件',
-	publicTokenFail: 'token验证失败',
-	notAdmin: '输入的邮箱不是管理员邮箱',
-	emailExistDatabase: '有邮箱已存在数据库中',
 	perms: {
 		"邮件": "邮件",
 		"邮件发送": "邮件发送",
